@@ -41,11 +41,13 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -61,6 +63,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import com.nbeyza.renkanalizi.ui.theme.RenkAnaliziTheme
+import kotlinx.coroutines.launch
 
 // Minimal tema (Python uygulamasıyla aynı)
 val Siyah = Color(0xFF111111)
@@ -69,6 +72,8 @@ val Silik = Color(0xFFAEAEB2)
 val AcikGri = Color(0xFFF5F5F7)
 val Ray = Color(0xFFE8E8ED)
 val Cizgi = Color(0xFFE5E5EA)
+
+val CINSIYETLER = listOf("Kadın", "Erkek", "Belirtmek istemiyorum")
 
 enum class Ekran { ANA, TEST, SONUC }
 
@@ -88,10 +93,41 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun Uygulama(aktivite: ComponentActivity) {
     val context = LocalContext.current
-    var sekme by remember { mutableStateOf(0) }                   // 0: Analiz, 1: Profilim
+    var girisli by remember { mutableStateOf(Hesap.girisYapti) }       // Firebase oturumu açık mı?
+    var premium by remember { mutableStateOf(false) }
+    var profil by remember { mutableStateOf<Hesap.Profil?>(null) }
+    var premiumEkrani by remember { mutableStateOf(false) }
+    var sekme by remember { mutableStateOf(0) }                   // 0: Analiz, 1: Keşfet, 2: Profilim
     var ekran by remember { mutableStateOf(Ekran.ANA) }
     var sonuc by remember { mutableStateOf(ProfilDeposu.sonucYukle(context)) }
     var cinsiyet by remember { mutableStateOf(ProfilDeposu.cinsiyetYukle(context)) }
+
+    // Giriş yapılınca kullanıcının bilgileri (ad, yaş, cinsiyet, premium) sunucudan okunur
+    LaunchedEffect(girisli) {
+        if (girisli) {
+            val p = Hesap.profilOku()
+            profil = p
+            premium = p.premium
+            p.cinsiyet?.let { cinsiyet = it }     // kayıtta seçilen cinsiyet analizde hazır gelir
+        } else {
+            profil = null
+            premium = false
+        }
+    }
+
+    if (!girisli) {
+        Surface(color = Color.White, modifier = Modifier.fillMaxSize()) {
+            GirisEkrani(girisBasarili = { girisli = true; sekme = 0; ekran = Ekran.ANA })
+        }
+        return
+    }
+    if (premiumEkrani) {
+        PremiumEkrani(
+            kapat = { premiumEkrani = false },
+            premiumOldu = { premium = true; premiumEkrani = false }
+        )
+        return
+    }
 
     Scaffold(
         containerColor = Color.White,
@@ -107,14 +143,18 @@ fun Uygulama(aktivite: ComponentActivity) {
                 )
                 NavigationBarItem(
                     selected = sekme == 1, onClick = { sekme = 1 }, colors = renkler,
+                    icon = { Text("✦", fontSize = 20.sp) }, label = { Text("Keşfet") }
+                )
+                NavigationBarItem(
+                    selected = sekme == 2, onClick = { sekme = 2 }, colors = renkler,
                     icon = { Text("◐", fontSize = 20.sp) }, label = { Text("Profilim") }
                 )
             }
         }
     ) { ic ->
         Box(Modifier.fillMaxSize().padding(ic)) {
-            if (sekme == 0) {
-                when (ekran) {
+            when (sekme) {
+                0 -> when (ekran) {
                     Ekran.ANA -> AnaEkran(
                         aktivite = aktivite,
                         cinsiyet = cinsiyet,
@@ -134,8 +174,16 @@ fun Uygulama(aktivite: ComponentActivity) {
                         SonucEkrani(it, yenidenBasla = { ekran = Ekran.ANA })
                     }
                 }
-            } else {
-                ProfilEkrani(sonuc, analizeGit = { sekme = 0; ekran = Ekran.ANA })
+                1 -> KesfetEkrani(premium, premiumaGec = { premiumEkrani = true })
+                else -> ProfilEkrani(
+                    sonuc = sonuc,
+                    profil = profil,
+                    premium = premium,
+                    analizeGit = { sekme = 0; ekran = Ekran.ANA },
+                    premiumaGec = { premiumEkrani = true },
+                    premiumIptal = { premium = false },
+                    cikisYap = { Hesap.cikisYap(); girisli = false }
+                )
             }
         }
     }
@@ -304,7 +352,7 @@ fun AnaEkran(
         Spacer(Modifier.height(16.dp))
         Text("Öneriler kimin için?", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Siyah)
         Spacer(Modifier.height(6.dp))
-        SecimDugmesi(listOf("Kadın", "Erkek", "Belirtmek istemiyorum"), cinsiyet, cinsiyetSec)
+        SecimDugmesi(listOf("Kadın", "Erkek", "Belirtmiyorum"), cinsiyet, cinsiyetSec)
         Spacer(Modifier.height(14.dp))
         BirincilButon("Analize başla  →", testeBasla)
     }
@@ -381,12 +429,57 @@ fun SonucEkrani(sonuc: Sonuc, yenidenBasla: () -> Unit) {
 
 // ================================================================ profil ekranı
 @Composable
-fun ProfilEkrani(sonuc: Sonuc?, analizeGit: () -> Unit) {
+fun ProfilEkrani(
+    sonuc: Sonuc?,
+    profil: Hesap.Profil?,
+    premium: Boolean,
+    analizeGit: () -> Unit,
+    premiumaGec: () -> Unit,
+    premiumIptal: () -> Unit,
+    cikisYap: () -> Unit
+) {
+    val kapsam = rememberCoroutineScope()
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)
     ) {
-        UstBaslik("Profilim", "Renk profilin")
+        val selam = profil?.ad?.takeIf { it.isNotBlank() }?.let { "Merhaba, $it" } ?: "Renk profilin"
+        UstBaslik("Profilim", selam)
         Spacer(Modifier.height(16.dp))
+
+        // Hesap kartı: Firebase'deki kullanıcı ve üyelik durumu
+        Surface(shape = RoundedCornerShape(20.dp), color = AcikGri, modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp)) {
+                Text("HESAP", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Gri)
+                Text(Hesap.eposta, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Siyah)
+                profil?.let { p ->
+                    val bilgiler = listOfNotNull(
+                        p.yas?.let { "$it yaş" },
+                        p.cinsiyet?.let { listOf("Kadın", "Erkek", "Belirtmiyor").getOrNull(it) }
+                    )
+                    if (bilgiler.isNotEmpty())
+                        Text(bilgiler.joinToString("  ·  "), fontSize = 13.sp, color = Gri)
+                }
+                Spacer(Modifier.height(4.dp))
+                Text(if (premium) "👑  Premium üye" else "Ücretsiz üyelik", fontSize = 13.sp,
+                    color = if (premium) Altin else Gri, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(12.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    if (premium) {
+                        Text("Premium'u iptal et (demo)", fontSize = 13.sp, color = Gri,
+                            modifier = Modifier.clickable {
+                                kapsam.launch { if (Hesap.premiumAyarla(false) == null) premiumIptal() }
+                            })
+                    } else {
+                        Text("Premium'a geç", fontSize = 13.sp, color = Siyah, fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.clickable { premiumaGec() })
+                    }
+                    Text("Çıkış yap", fontSize = 13.sp, color = HataKirmizi,
+                        modifier = Modifier.clickable { cikisYap() })
+                }
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+
         if (sonuc == null) {
             Surface(shape = RoundedCornerShape(16.dp), color = AcikGri, modifier = Modifier.fillMaxWidth()) {
                 Text("Henüz bir analiz yapmadın. Analiz sekmesinden başlayabilirsin.",
@@ -425,11 +518,15 @@ fun KameraOnizleme(aktivite: ComponentActivity, onKamera: Boolean, modifier: Mod
             val onizleme = Preview.Builder().build()
             onizleme.setSurfaceProvider(onizlemeView.surfaceProvider)
             val secici = if (onKamera) CameraSelector.DEFAULT_FRONT_CAMERA
-            else CameraSelector.DEFAULT_BACK_CAMERA
+                         else CameraSelector.DEFAULT_BACK_CAMERA
             saglayici.unbindAll()
             saglayici.bindToLifecycle(aktivite, secici, onizleme)
         }, ContextCompat.getMainExecutor(context))
     }
 
+    // Ekrandan çıkınca kamerayı kapat (arka planda çalışıp telefonu yavaşlatmasın)
+    DisposableEffect(Unit) {
+        onDispose { ProcessCameraProvider.getInstance(context).get().unbindAll() }
+    }
     AndroidView(factory = { onizlemeView }, modifier = modifier)
 }

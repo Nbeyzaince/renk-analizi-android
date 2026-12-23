@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "92395074406",
+    "project_id": "renkanalizi",
+    "storage_bucket": "renkanalizi.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:92395074406:android:5efbf0dba76c35acd08ea7",
+        "android_client_info": {
+          "package_name": "com.nbeyza.renkanalizi"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyACLFMAHgTlw7VU3jn-vlJv909-Y6Uyayg"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

@@ -71,6 +71,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
+import kotlin.math.pow
 
 // ================================================================ ortak yardımcılar
 /** Paletteki en yakın renk (Lab uzayında uzaklık). */
@@ -521,12 +522,25 @@ fun kombinler(palet: Palet): List<Kombin> {
 }
 
 @Composable
-fun StilEkrani(sonuc: Sonuc, cinsiyet: Int, geri: () -> Unit) {
+fun StilEkrani(sonuc: Sonuc, cinsiyet: Int, ad: String, geri: () -> Unit) {
     val context = LocalContext.current
     val palet = remember(sonuc) { kisiselPalet(sonuc) }
     val stil = STIL.getValue(sonuc.mevsim)
     var tarzAdi by remember { mutableStateOf(TarzDeposu.yukle(context)) }
     var testAcik by remember { mutableStateOf(false) }
+    var topluluk by remember { mutableStateOf<List<Paylasim>>(emptyList()) }
+    var acikPaylasim by remember { mutableStateOf<Paylasim?>(null) }
+
+    // Topluluk paylaşımlarını canlı dinle (benzer kombinler için)
+    DisposableEffect(Unit) {
+        val durdur = ToplulukDeposu.akisiDinle { topluluk = it }
+        onDispose { durdur() }
+    }
+
+    acikPaylasim?.let { pay ->
+        PaylasimDetayi(topluluk.find { it.id == pay.id } ?: pay, sonuc, ad) { acikPaylasim = null }
+        return
+    }
 
     if (testAcik) {
         TarzTesti(geri = { testAcik = false }) { sonucTarz ->
@@ -605,21 +619,43 @@ fun StilEkrani(sonuc: Sonuc, cinsiyet: Int, geri: () -> Unit) {
         Spacer(Modifier.height(8.dp))
         kombinler(palet).forEachIndexed { i, k ->
             Surface(shape = RoundedCornerShape(18.dp), color = AcikGri, modifier = Modifier.fillMaxWidth()) {
+                // Toplulukta bu kombine renk olarak benzeyen paylaşımlar
+                val benzerler = benzerKombinler(k, topluluk)
                 Column(Modifier.padding(14.dp)) {
-                    Text("Kombin ${i + 1}", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Siyah)
-                    if (kisiselTarz != null) {
-                        Text("${k.ust.ad} ${kisiselTarz.ustler[i % 3]} + ${k.alt.ad} ${kisiselTarz.altlar[i % 3]} + " +
-                            "${k.vurgu.ad} ${kisiselTarz.vurgular[i % 3]}", fontSize = 12.sp, color = Gri)
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        listOf("Üst" to k.ust, "Alt" to k.alt, "Vurgu" to k.vurgu).forEach { (rol, oge) ->
-                            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                                Box(Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(12.dp))
-                                    .background(oge.renk).border(1.dp, Cizgi, RoundedCornerShape(12.dp)))
-                                Text(rol, fontSize = 11.sp, color = Silik)
-                                Text(oge.ad, fontSize = 12.sp, color = Gri)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        // Kombin gerçek bir model fotoğrafında; toplulukta fotoğraf yoksa daha büyük gösterilir
+                        val genislik = if (benzerler.isEmpty()) 128.dp else 96.dp
+                        Box(Modifier.size(width = genislik, height = genislik * 1.5f).clip(RoundedCornerShape(14.dp))
+                            .background(Color.White)) {
+                            MankenKombin(k, mankenSec(cinsiyet, i), Modifier.fillMaxSize())
+                        }
+                        Spacer(Modifier.width(14.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("Kombin ${i + 1}", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Siyah)
+                            Spacer(Modifier.height(6.dp))
+                            val adlar = if (kisiselTarz != null) listOf(
+                                "${k.ust.ad} ${kisiselTarz.ustler[i % 3]}",
+                                "${k.alt.ad} ${kisiselTarz.altlar[i % 3]}",
+                                "${k.vurgu.ad} ${kisiselTarz.vurgular[i % 3]}"
+                            ) else listOf("Üst: ${k.ust.ad}", "Alt: ${k.alt.ad}", "Vurgu: ${k.vurgu.ad}")
+                            listOf(k.ust, k.alt, k.vurgu).zip(adlar).forEach { (oge, ad) ->
+                                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 2.dp)) {
+                                    Box(Modifier.size(12.dp).clip(CircleShape).background(oge.renk))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(ad.replaceFirstChar { it.uppercase() }, fontSize = 12.sp, color = Gri)
+                                }
                             }
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    if (benzerler.isEmpty()) {
+                        Text("Toplulukta henüz benzer bir kombin yok; bu kombini senin için mankende hazırladık.",
+                            fontSize = 12.sp, color = Silik)
+                    } else {
+                        Text("Toplulukta benzer kombinler", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Siyah)
+                        Spacer(Modifier.height(6.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            benzerler.forEach { b -> BenzerKucukResim(b) { acikPaylasim = b } }
                         }
                     }
                 }
@@ -662,5 +698,31 @@ fun TarzSatiri(baslik: String, metin: String) {
     Row(Modifier.padding(vertical = 5.dp)) {
         Text(baslik, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Siyah, modifier = Modifier.width(80.dp))
         Text(metin, fontSize = 13.sp, color = Gri, modifier = Modifier.weight(1f))
+    }
+}
+
+/**
+ * Topluluktaki paylaşımlardan, baskın rengi bu kombinin üst, alt ya da vurgu rengine
+ * Lab uzayında yakın olanlar (CIE76 uzaklığı < 25), en yakından uzağa, en fazla 4 tane.
+ */
+fun benzerKombinler(k: Kombin, topluluk: List<Paylasim>): List<Paylasim> {
+    val hedefler = listOf(k.ust, k.alt, k.vurgu).map { renkLab(it.renk) }
+    return topluluk.map { pay ->
+        val lab = renkLab(renkInt(pay.renk))
+        pay to hedefler.minOf { h -> sqrt((h[0] - lab[0]).pow(2) + (h[1] - lab[1]).pow(2) + (h[2] - lab[2]).pow(2)) }
+    }.filter { it.second < 25.0 }.sortedBy { it.second }.take(4).map { it.first }
+}
+
+@Composable
+fun BenzerKucukResim(p: Paylasim, tikla: () -> Unit) {
+    val resim = remember(p.id) { ToplulukDeposu.resimCoz(p.resim) }
+    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clickable { tikla() }) {
+        if (resim != null) {
+            Image(resim.asImageBitmap(), contentDescription = p.ad, contentScale = ContentScale.Crop,
+                modifier = Modifier.size(58.dp).clip(RoundedCornerShape(12.dp)))
+        } else {
+            Box(Modifier.size(58.dp).clip(RoundedCornerShape(12.dp)).background(renkInt(p.renk)))
+        }
+        Text(p.ad, fontSize = 10.sp, color = Gri)
     }
 }

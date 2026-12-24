@@ -187,7 +187,8 @@ fun Uygulama(aktivite: ComponentActivity) {
                     cinsiyet = cinsiyet,
                     premium = premium,
                     premiumaGec = { premiumEkrani = true },
-                    analizeGit = { sekme = 0; ekran = Ekran.ANA }
+                    analizeGit = { sekme = 0; ekran = Ekran.ANA },
+                    ad = profil?.ad ?: ""
                 )
                 2 -> ToplulukEkrani(
                     sonuc = sonuc,

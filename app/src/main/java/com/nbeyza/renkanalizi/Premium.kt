@@ -53,7 +53,8 @@ fun KesfetEkrani(
     cinsiyet: Int,
     premium: Boolean,
     premiumaGec: () -> Unit,
-    analizeGit: () -> Unit
+    analizeGit: () -> Unit,
+    ad: String = ""
 ) {
     var acik by remember { mutableStateOf<Ozellik?>(null) }
 
@@ -70,7 +71,7 @@ fun KesfetEkrani(
         } else when (oz.ad) {
             "Mağaza modu" -> MagazaModu(aktivite, sonuc, geri)
             "Gardırop" -> Gardirop(sonuc, geri)
-            else -> StilEkrani(sonuc, cinsiyet, geri)
+            else -> StilEkrani(sonuc, cinsiyet, ad, geri)
         }
         return
     }

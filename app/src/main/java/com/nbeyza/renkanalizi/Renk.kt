@@ -1,4 +1,3 @@
-
 package com.nbeyza.renkanalizi
 
 import android.content.Context
@@ -168,13 +167,65 @@ fun renkAyarla(renk: Color, sonuc: Sonuc): Color {
     return labRenk(L, a, b)
 }
 
+/** Her mevsim için ek renkler: temel 6 renkle birlikte 12 renklik bir havuz oluşturur. */
+val EK_RENKLER = mapOf(
+    "İlkbahar" to listOf(
+        RenkOgesi("Altın sarı", hex("#E8B84A")), RenkOgesi("Elma yeşili", hex("#7CB342")),
+        RenkOgesi("Sıcak pembe", hex("#F4848C")), RenkOgesi("Su yeşili", hex("#7FD1B9")),
+        RenkOgesi("Bal", hex("#D9A35B")), RenkOgesi("Sıcak lacivert", hex("#4A6FA5"))
+    ),
+    "Yaz" to listOf(
+        RenkOgesi("Mürdüm", hex("#8E5A7E")), RenkOgesi("Toz pembe", hex("#D7A1A9")),
+        RenkOgesi("Deniz mavisi", hex("#6C8EBF")), RenkOgesi("Lila", hex("#B6A0D4")),
+        RenkOgesi("Kül grisi", hex("#A3A3AD")), RenkOgesi("Nane", hex("#A8D5BA"))
+    ),
+    "Sonbahar" to listOf(
+        RenkOgesi("Bordo", hex("#7B2E2E")), RenkOgesi("Petrol", hex("#2F5D62")),
+        RenkOgesi("Somon", hex("#D98B6A")), RenkOgesi("Bakır", hex("#B87333")),
+        RenkOgesi("Haki", hex("#7A7550")), RenkOgesi("Bal kabağı", hex("#E07B39"))
+    ),
+    "Kış" to listOf(
+        RenkOgesi("Lacivert", hex("#1B2A5C")), RenkOgesi("Mor", hex("#5B2A86")),
+        RenkOgesi("Buz pembe", hex("#F3D6E4")), RenkOgesi("Kömür", hex("#36454F")),
+        RenkOgesi("Kraliyet mavisi", hex("#2D4FD6")), RenkOgesi("Buz limon", hex("#F2F0A1"))
+    )
+)
+
+/**
+ * Kişiye özel palet: mevsimin 12 renklik havuzundan kişiye en uygun 6 renk seçilir.
+ *   - Derinlik yüksekse koyu, düşükse açık renkler (hedef parlaklık L)
+ *   - Belirginlik yüksekse canlı, düşükse sakin/tozlu renkler (hedef kroma)
+ *   - Birbirine çok benzeyen renkler (Lab uzaklığı < 18) aynı palete girmez
+ * Seçilen renkler ayrıca kişinin sıcaklık ve derinliğine göre Lab uzayında ayarlanır.
+ */
 fun kisiselPalet(sonuc: Sonuc): Palet {
     val temel = PALETLER.getValue(sonuc.mevsim)
-    return Palet(
-        temel.aciklama,
-        temel.renkler.map { RenkOgesi(it.ad, renkAyarla(it.renk, sonuc)) },
-        temel.kacin
-    )
+    val havuz = temel.renkler + EK_RENKLER.getValue(sonuc.mevsim)
+    val belirginlik = minOf(1.0, max(abs(sonuc.sicaklik), abs(sonuc.derinlik)) / 0.6)
+    val hedefL = 62.0 - 18.0 * sonuc.derinlik
+    val hedefKroma = 22.0 + 28.0 * belirginlik
+
+    fun puan(o: RenkOgesi): Double {
+        val lab = renkLab(o.renk)
+        val kroma = sqrt(lab[1] * lab[1] + lab[2] * lab[2])
+        return abs(lab[0] - hedefL) / 18.0 + abs(kroma - hedefKroma) / 25.0
+    }
+    fun uzaklik(x: RenkOgesi, y: RenkOgesi): Double {
+        val a = renkLab(x.renk); val b = renkLab(y.renk)
+        return sqrt((a[0] - b[0]).pow(2) + (a[1] - b[1]).pow(2) + (a[2] - b[2]).pow(2))
+    }
+
+    val sirali = havuz.sortedBy { puan(it) }
+    val secilen = mutableListOf<RenkOgesi>()
+    for (o in sirali) {
+        if (secilen.size == 6) break
+        if (secilen.all { uzaklik(it, o) >= 18.0 }) secilen.add(o)
+    }
+    for (o in sirali) {                       // çeşitlilik yüzünden 6'ya ulaşılmadıysa tamamla
+        if (secilen.size == 6) break
+        if (o !in secilen) secilen.add(o)
+    }
+    return Palet(temel.aciklama, secilen.map { RenkOgesi(it.ad, renkAyarla(it.renk, sonuc)) }, temel.kacin)
 }
 
 /** Bir rengin palete uyumu (0-100). Lab uzayında en yakın palet rengine uzaklık (CIE76). */
@@ -208,4 +259,3 @@ object ProfilDeposu {
     fun cinsiyetYukle(context: Context): Int =
         context.getSharedPreferences(DOSYA, Context.MODE_PRIVATE).getInt("cinsiyet", 2)
 }
-

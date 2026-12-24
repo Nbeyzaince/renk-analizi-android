@@ -666,9 +666,11 @@ fun StilEkrani(sonuc: Sonuc, cinsiyet: Int, ad: String, geri: () -> Unit) {
             Spacer(Modifier.height(8.dp))
             Text("Makyaj", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Siyah)
             Spacer(Modifier.height(8.dp))
-            OneriSatiri("Ruj", stil.ruj)
-            OneriSatiri("Allık", stil.allik)
-            OneriSatiri("Göz farı", stil.far)
+            // Makyaj renkleri de palet gibi kişinin sıcaklık ve derinlik değerine göre Lab uzayında ayarlanır
+            fun kisisel(liste: List<RenkOgesi>) = liste.map { RenkOgesi(it.ad, renkAyarla(it.renk, sonuc)) }
+            OneriSatiri("Ruj", kisisel(stil.ruj))
+            OneriSatiri("Allık", kisisel(stil.allik))
+            OneriSatiri("Göz farı", kisisel(stil.far))
         }
 
         Spacer(Modifier.height(8.dp))

@@ -1,5 +1,6 @@
 package com.nbeyza.renkanalizi
 
+import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -46,19 +47,30 @@ val PREMIUM_OZELLIKLER = listOf(
 
 /** Keşfet sekmesi: premium özelliklerin listesi. Ücretsiz kullanıcıda kilitli görünür. */
 @Composable
-fun KesfetEkrani(premium: Boolean, premiumaGec: () -> Unit) {
+fun KesfetEkrani(
+    aktivite: ComponentActivity,
+    sonuc: Sonuc?,
+    cinsiyet: Int,
+    premium: Boolean,
+    premiumaGec: () -> Unit,
+    analizeGit: () -> Unit
+) {
     var acik by remember { mutableStateOf<Ozellik?>(null) }
 
     acik?.let { oz ->
-        Column(Modifier.fillMaxSize().padding(20.dp)) {
-            Text("‹  Geri", fontSize = 14.sp, color = Gri, modifier = Modifier.clickable { acik = null })
-            Spacer(Modifier.height(12.dp))
-            UstBaslik("Premium", oz.ad, oz.aciklama)
-            Spacer(Modifier.height(20.dp))
-            Surface(shape = RoundedCornerShape(16.dp), color = AcikGri, modifier = Modifier.fillMaxWidth()) {
-                Text("Bu özellik hazırlanıyor, bir sonraki sürümde açılacak.",
-                    fontSize = 14.sp, color = Gri, modifier = Modifier.padding(16.dp))
+        val geri = { acik = null }
+        if (sonuc == null) {
+            Column(Modifier.fillMaxSize().padding(20.dp)) {
+                Text("‹  Geri", fontSize = 14.sp, color = Gri, modifier = Modifier.clickable { geri() })
+                Spacer(Modifier.height(12.dp))
+                UstBaslik("Premium", oz.ad, "Bu özellik senin renk paletini kullanıyor. Önce analiz yap.")
+                Spacer(Modifier.height(16.dp))
+                BirincilButon("Analize başla  →", analizeGit)
             }
+        } else when (oz.ad) {
+            "Mağaza modu" -> MagazaModu(aktivite, sonuc, geri)
+            "Gardırop" -> Gardirop(sonuc, geri)
+            else -> StilEkrani(sonuc, cinsiyet, geri)
         }
         return
     }

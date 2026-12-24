@@ -177,7 +177,14 @@ fun Uygulama(aktivite: ComponentActivity) {
                         DenemeEkrani(aktivite, it, geri = { ekran = Ekran.SONUC })
                     }
                 }
-                1 -> KesfetEkrani(premium, premiumaGec = { premiumEkrani = true })
+                1 -> KesfetEkrani(
+                    aktivite = aktivite,
+                    sonuc = sonuc,
+                    cinsiyet = cinsiyet,
+                    premium = premium,
+                    premiumaGec = { premiumEkrani = true },
+                    analizeGit = { sekme = 0; ekran = Ekran.ANA }
+                )
                 else -> ProfilEkrani(
                     sonuc = sonuc,
                     profil = profil,

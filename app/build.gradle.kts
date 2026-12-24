@@ -6,6 +6,10 @@ plugins {
 
 android {
     namespace = "com.nbeyza.renkanalizi"
+    // Model dosyası sıkıştırılmadan paketlensin (MediaPipe doğrudan okuyabilsin)
+    androidResources {
+        noCompress += "tflite"
+    }
     compileSdk {
         version = release(37)
     }
@@ -14,6 +18,8 @@ android {
         applicationId = "com.nbeyza.renkanalizi"
         minSdk = 24
         targetSdk = 37
+
+
         versionCode = 1
         versionName = "1.0"
 
@@ -37,6 +43,8 @@ android {
 }
 
 dependencies {
+    // TensorFlow Lite: kıyafet segmentasyon modelini işlemcide çalıştırır
+    implementation("org.tensorflow:tensorflow-lite:2.16.1")
     // Firebase: sunucu girişi ve veritabanı
     implementation(platform("com.google.firebase:firebase-bom:33.7.0"))
     implementation("com.google.firebase:firebase-auth")

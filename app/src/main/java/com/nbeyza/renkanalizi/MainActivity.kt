@@ -75,7 +75,7 @@ val Cizgi = Color(0xFFE5E5EA)
 
 val CINSIYETLER = listOf("Kadın", "Erkek", "Belirtmek istemiyorum")
 
-enum class Ekran { ANA, TEST, SONUC }
+enum class Ekran { ANA, TEST, SONUC, DENEME }
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -135,7 +135,7 @@ fun Uygulama(aktivite: ComponentActivity) {
             NavigationBar(containerColor = Color.White) {
                 val renkler = NavigationBarItemDefaults.colors(
                     selectedIconColor = Siyah, selectedTextColor = Siyah, indicatorColor = AcikGri,
-                    unselectedIconColor = Silik, unselectedTextColor = Silik
+                    unselectedIconColor = Gri, unselectedTextColor = Gri
                 )
                 NavigationBarItem(
                     selected = sekme == 0, onClick = { sekme = 0 }, colors = renkler,
@@ -171,7 +171,10 @@ fun Uygulama(aktivite: ComponentActivity) {
                         }
                     )
                     Ekran.SONUC -> sonuc?.let {
-                        SonucEkrani(it, yenidenBasla = { ekran = Ekran.ANA })
+                        SonucEkrani(it, yenidenBasla = { ekran = Ekran.ANA }, dene = { ekran = Ekran.DENEME })
+                    }
+                    Ekran.DENEME -> sonuc?.let {
+                        DenemeEkrani(aktivite, it, geri = { ekran = Ekran.SONUC })
                     }
                 }
                 1 -> KesfetEkrani(premium, premiumaGec = { premiumEkrani = true })
@@ -395,13 +398,15 @@ fun TestEkrani(geri: () -> Unit, bitir: (List<Int?>) -> Unit) {
 
 // ================================================================ 3. sonuç ekranı
 @Composable
-fun SonucEkrani(sonuc: Sonuc, yenidenBasla: () -> Unit) {
+fun SonucEkrani(sonuc: Sonuc, yenidenBasla: () -> Unit, dene: () -> Unit) {
     val palet = kisiselPalet(sonuc)
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)
     ) {
         UstBaslik("Adım 2 / 2 · Senin paletin", sonuc.tip,
             "${palet.aciklama}  ·  ${sonuc.altTon} alt ton")
+        Spacer(Modifier.height(16.dp))
+        BirincilButon("👕  Kıyafetini dene", dene)
         Spacer(Modifier.height(20.dp))
         Eksen("Sıcaklık", "Soğuk", "Sıcak", sonuc.sicaklik)
         Spacer(Modifier.height(10.dp))

@@ -457,6 +457,48 @@ val STIL = mapOf(
     )
 )
 
+data class TarzOnerisi(
+    val kisilik: String, val tanim: String,
+    val desenler: String, val kumaslar: String, val kesimler: String,
+    val kontrast: String, val kacin: String
+)
+
+/** Mevsim tipine göre tarz: desen, kumaş, kesim ve kontrast önerileri. */
+val TARZ = mapOf(
+    "İlkbahar" to TarzOnerisi(
+        "Canlı ve taze", "Enerjik, neşeli ve doğal bir tarz sana yakışır.",
+        "Küçük puantiye, pötikare (gingham), ince çizgi, küçük çiçek desenleri",
+        "Keten, pamuk, poplin, şifon, hafif örgü",
+        "Hafif, akışkan, yumuşak hatlı parçalar",
+        "Orta: canlı renkleri birbiriyle ya da kırık beyazla eşleştir",
+        "Ağır kadife, çok koyu ve kalın kumaşlar, sert büyük geometrik desenler"
+    ),
+    "Yaz" to TarzOnerisi(
+        "Zarif ve romantik", "Yumuşak, uyumlu ve sakin bir tarz sana yakışır.",
+        "Suluboya çiçek, pastel ince çizgi, ince ekose, dantel detaylar",
+        "İpek, saten, modal, yumuşak şifon, ince kaşmir",
+        "Dökümlü, yumuşak omuzlu, akışkan kesimler",
+        "Düşük: ton sür ton giyin, aynı rengin açık-koyu tonlarını birleştir",
+        "Neon renkler, sert siyah-beyaz kontrast, kaba ve parlak dokular"
+    ),
+    "Sonbahar" to TarzOnerisi(
+        "Doğal ve zengin", "Sıcak, katmanlı ve dokulu bir tarz sana yakışır.",
+        "Ekose (kareli), paisley, leopar, etnik ve yaprak motifleri",
+        "Tüvit, süet, kadife, deri, kaba örgü, yün",
+        "Katmanlı giyim, oversize ceketler, yapılandırılmış parçalar",
+        "Orta: toprak tonlarını katman katman, aynı ailede birleştir",
+        "Parlak saten, buz pastel tonlar, gümüş metalik parçalar"
+    ),
+    "Kış" to TarzOnerisi(
+        "Net ve dramatik", "Keskin, şık ve iddialı bir tarz sana yakışır.",
+        "Geometrik desenler, kalın çizgi, kazayağı (pied-de-poule), siyah-beyaz",
+        "Krep, saten, deri, keskin kesimli yün, koyu kadife",
+        "Net hatlı, yapılandırılmış, keskin omuzlu kesimler",
+        "Yüksek: siyah-beyaz ya da koyu-canlı renk eşleşmeleri",
+        "Soluk bej, tozlu ve gri-kahve tonlar, çok yumuşak ve bulanık dokular"
+    )
+)
+
 data class Kombin(val ust: RenkOgesi, val alt: RenkOgesi, val vurgu: RenkOgesi)
 
 /**
@@ -480,10 +522,84 @@ fun kombinler(palet: Palet): List<Kombin> {
 
 @Composable
 fun StilEkrani(sonuc: Sonuc, cinsiyet: Int, geri: () -> Unit) {
+    val context = LocalContext.current
     val palet = remember(sonuc) { kisiselPalet(sonuc) }
     val stil = STIL.getValue(sonuc.mevsim)
+    var tarzAdi by remember { mutableStateOf(TarzDeposu.yukle(context)) }
+    var testAcik by remember { mutableStateOf(false) }
+
+    if (testAcik) {
+        TarzTesti(geri = { testAcik = false }) { sonucTarz ->
+            TarzDeposu.kaydet(context, sonucTarz)
+            tarzAdi = sonucTarz
+            testAcik = false
+        }
+        return
+    }
+    val kisiselTarz = tarzAdi?.let { TARZLAR[it] }
+
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
         GeriBaslik("Premium · Stil ve kombin", sonuc.tip, "Paletine göre hazırlanmış kombinler ve öneriler.", geri)
+
+        // Tarzını keşfet: testin sonucu renk tipiyle birleşir (ör. "Minimal · Sıcak Sonbahar")
+        if (kisiselTarz == null) {
+            Surface(shape = RoundedCornerShape(20.dp), color = AcikGri,
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).clickable { testAcik = true }) {
+                Column(Modifier.padding(16.dp)) {
+                    Text("✦  Tarzını keşfet", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Siyah)
+                    Text("5 kısa soruyla tarzını bul; kombinler tarzına ve renklerine göre hazırlansın.",
+                        fontSize = 13.sp, color = Gri)
+                    Spacer(Modifier.height(8.dp))
+                    Text("Teste başla  →", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Siyah)
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+        }
+
+        // Tarz kartı: mevsim tipine göre desen, kumaş, kesim ve kontrast
+        val tarz = TARZ.getValue(sonuc.mevsim)
+        Surface(shape = RoundedCornerShape(20.dp), color = Siyah, modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp)) {
+                Text("TARZIN", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White.copy(alpha = 0.6f))
+                if (kisiselTarz != null) {
+                    Text("${kisiselTarz.ad} · ${sonuc.tip}", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                    Text(kisiselTarz.tanim, fontSize = 13.sp, color = Color.White.copy(alpha = 0.8f))
+                    Text("Renklerin: ${tarz.kisilik.lowercase()}. ${tarz.tanim}", fontSize = 12.sp,
+                        color = Color.White.copy(alpha = 0.6f))
+                } else {
+                    Text(tarz.kisilik, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                    Text(tarz.tanim, fontSize = 13.sp, color = Color.White.copy(alpha = 0.8f))
+                }
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    palet.renkler.take(6).forEach {
+                        Box(Modifier.size(22.dp).clip(CircleShape).background(it.renk))
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        TarzSatiri("Desenler", tarz.desenler)
+        TarzSatiri("Kumaşlar", tarz.kumaslar)
+        TarzSatiri("Kesimler", tarz.kesimler)
+        TarzSatiri("Kontrast", tarz.kontrast)
+        TarzSatiri("Kaçın", tarz.kacin)
+        if (kisiselTarz != null) {
+            Spacer(Modifier.height(12.dp))
+            Text("Gardırobunda olması gerekenler", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Siyah)
+            Spacer(Modifier.height(6.dp))
+            kisiselTarz.temelParcalar.forEachIndexed { i, parca ->
+                val renk = palet.renkler[i % palet.renkler.size]
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 3.dp)) {
+                    Box(Modifier.size(18.dp).clip(CircleShape).background(renk.renk))
+                    Spacer(Modifier.width(8.dp))
+                    Text("${renk.ad} $parca".replaceFirstChar { it.uppercase() }, fontSize = 13.sp, color = Gri)
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Text("Testi tekrar yap", fontSize = 13.sp, color = Gri, modifier = Modifier.clickable { testAcik = true })
+        }
+        Spacer(Modifier.height(16.dp))
 
         Text("Kombin önerileri", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Siyah)
         Spacer(Modifier.height(8.dp))
@@ -491,6 +607,10 @@ fun StilEkrani(sonuc: Sonuc, cinsiyet: Int, geri: () -> Unit) {
             Surface(shape = RoundedCornerShape(18.dp), color = AcikGri, modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp)) {
                     Text("Kombin ${i + 1}", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Siyah)
+                    if (kisiselTarz != null) {
+                        Text("${k.ust.ad} ${kisiselTarz.ustler[i % 3]} + ${k.alt.ad} ${kisiselTarz.altlar[i % 3]} + " +
+                            "${k.vurgu.ad} ${kisiselTarz.vurgular[i % 3]}", fontSize = 12.sp, color = Gri)
+                    }
                     Spacer(Modifier.height(8.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         listOf("Üst" to k.ust, "Alt" to k.alt, "Vurgu" to k.vurgu).forEach { (rol, oge) ->
@@ -534,5 +654,13 @@ fun OneriSatiri(baslik: String, renkler: List<RenkOgesi>) {
             Text(oge.ad, fontSize = 12.sp, color = Gri)
             Spacer(Modifier.width(12.dp))
         }
+    }
+}
+
+@Composable
+fun TarzSatiri(baslik: String, metin: String) {
+    Row(Modifier.padding(vertical = 5.dp)) {
+        Text(baslik, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Siyah, modifier = Modifier.width(80.dp))
+        Text(metin, fontSize = 13.sp, color = Gri, modifier = Modifier.weight(1f))
     }
 }

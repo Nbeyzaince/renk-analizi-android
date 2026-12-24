@@ -97,7 +97,7 @@ fun Uygulama(aktivite: ComponentActivity) {
     var premium by remember { mutableStateOf(false) }
     var profil by remember { mutableStateOf<Hesap.Profil?>(null) }
     var premiumEkrani by remember { mutableStateOf(false) }
-    var sekme by remember { mutableStateOf(0) }                   // 0: Analiz, 1: Keşfet, 2: Profilim
+    var sekme by remember { mutableStateOf(0) }                   // 0: Analiz, 1: Keşfet, 2: Topluluk, 3: Profilim
     var ekran by remember { mutableStateOf(Ekran.ANA) }
     var sonuc by remember { mutableStateOf(ProfilDeposu.sonucYukle(context)) }
     var cinsiyet by remember { mutableStateOf(ProfilDeposu.cinsiyetYukle(context)) }
@@ -147,6 +147,10 @@ fun Uygulama(aktivite: ComponentActivity) {
                 )
                 NavigationBarItem(
                     selected = sekme == 2, onClick = { sekme = 2 }, colors = renkler,
+                    icon = { Text("❖", fontSize = 20.sp) }, label = { Text("Topluluk") }
+                )
+                NavigationBarItem(
+                    selected = sekme == 3, onClick = { sekme = 3 }, colors = renkler,
                     icon = { Text("◐", fontSize = 20.sp) }, label = { Text("Profilim") }
                 )
             }
@@ -183,6 +187,11 @@ fun Uygulama(aktivite: ComponentActivity) {
                     cinsiyet = cinsiyet,
                     premium = premium,
                     premiumaGec = { premiumEkrani = true },
+                    analizeGit = { sekme = 0; ekran = Ekran.ANA }
+                )
+                2 -> ToplulukEkrani(
+                    sonuc = sonuc,
+                    ad = profil?.ad ?: "",
                     analizeGit = { sekme = 0; ekran = Ekran.ANA }
                 )
                 else -> ProfilEkrani(

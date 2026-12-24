@@ -6,7 +6,6 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
@@ -342,7 +341,7 @@ fun Gardirop(sonuc: Sonuc, geri: () -> Unit) {
     var bekleyen by remember { mutableStateOf<Pair<Bitmap, Color>?>(null) }
     var isleniyor by remember { mutableStateOf(false) }
 
-    val secici = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+    val secici = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         isleniyor = true
         kapsam.launch {
@@ -386,7 +385,7 @@ fun Gardirop(sonuc: Sonuc, geri: () -> Unit) {
             Text("Vazgeç", fontSize = 14.sp, color = Gri, modifier = Modifier.clickable { bekleyen = null })
         } else {
             BirincilButon(if (isleniyor) "Renk bulunuyor…" else "📷  Fotoğraftan kıyafet ekle") {
-                if (!isleniyor) secici.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                if (!isleniyor) secici.launch("image/*")
             }
         }
 

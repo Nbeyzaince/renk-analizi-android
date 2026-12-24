@@ -4,7 +4,6 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.Base64
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -59,15 +58,17 @@ import kotlin.math.roundToInt
 /*
  * Topluluk: kullanıcılar kombin fotoğrafı paylaşır, diğerleri yorum yapar.
  * Firestore yapısı:
- *   paylasimlar/{id}          -> { uid, ad, tip, s, d, aciklama, resim (base64 JPEG), renk, yorumSayisi, tarih }
+ *   paylasimlar/{id}          -> { uid, ad, tip, s, d, aciklama, resim (base64 JPEG), renk, yorumSayisi, begenenler, tarih }
  *   paylasimlar/{id}/yorumlar -> { uid, ad, metin, tarih }
  * Fotoğraf küçültülüp doğrudan belgeye yazılır (Firebase Storage ücretli plan istediği için).
  */
 data class Paylasim(
     val id: String, val uid: String, val ad: String, val tip: String,
     val s: Double, val d: Double, val aciklama: String, val resim: String,
-    val renk: Int, val yorumSayisi: Long
-)
+    val renk: Int, val yorumSayisi: Long, val begenenler: List<String> = emptyList()
+) {
+    val benBegendim: Boolean get() = ToplulukDeposu.benimUid in begenenler
+}
 
 data class Yorum(val id: String, val uid: String, val ad: String, val metin: String)
 
@@ -97,11 +98,21 @@ object ToplulukDeposu {
                 "uid" to benimUid, "ad" to ad, "tip" to sonuc.tip,
                 "s" to sonuc.sicaklik, "d" to sonuc.derinlik,
                 "aciklama" to aciklama.trim(), "resim" to resimKodla(resim), "renk" to renk,
-                "yorumSayisi" to 0, "tarih" to FieldValue.serverTimestamp()
+                "yorumSayisi" to 0, "begenenler" to emptyList<String>(), "tarih" to FieldValue.serverTimestamp()
             )
         ).await()
         null
     } catch (e: Exception) { e.localizedMessage ?: "Paylaşılamadı." }
+
+    /** Beğen / beğeniyi geri al: kullanıcının kimliği listeye eklenir ya da çıkarılır (bir kişi bir kez). */
+    suspend fun begen(p: Paylasim) {
+        val uid = benimUid ?: return
+        try {
+            paylasimlar.document(p.id).update(
+                "begenenler", if (p.benBegendim) FieldValue.arrayRemove(uid) else FieldValue.arrayUnion(uid)
+            ).await()
+        } catch (e: Exception) { }
+    }
 
     suspend fun sil(p: Paylasim) {
         try { paylasimlar.document(p.id).delete().await() } catch (e: Exception) { }
@@ -132,7 +143,8 @@ object ToplulukDeposu {
                     Paylasim(
                         b.id, b.getString("uid") ?: "", b.getString("ad") ?: "", b.getString("tip") ?: "",
                         b.getDouble("s") ?: 0.0, b.getDouble("d") ?: 0.0, b.getString("aciklama") ?: "",
-                        b.getString("resim") ?: "", (b.getLong("renk") ?: 0L).toInt(), b.getLong("yorumSayisi") ?: 0L
+                        b.getString("resim") ?: "", (b.getLong("renk") ?: 0L).toInt(), b.getLong("yorumSayisi") ?: 0L,
+                        (b.get("begenenler") as? List<*>)?.filterIsInstance<String>() ?: emptyList()
                     )
                 } ?: emptyList())
             }
@@ -222,7 +234,11 @@ fun PaylasimKarti(p: Paylasim, benimSonuc: Sonuc?, tikla: () -> Unit) {
             Spacer(Modifier.height(8.dp))
             UyumSatiri(p, benimSonuc)
             Spacer(Modifier.height(6.dp))
-            Text("💬  ${p.yorumSayisi} yorum", fontSize = 13.sp, color = Gri)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                BegeniButonu(p)
+                Spacer(Modifier.width(16.dp))
+                Text("💬  ${p.yorumSayisi} yorum", fontSize = 13.sp, color = Gri)
+            }
         }
     }
 }
@@ -256,7 +272,7 @@ fun PaylasEkrani(sonuc: Sonuc, ad: String, kapat: () -> Unit) {
     var isleniyor by remember { mutableStateOf(false) }
     var hata by remember { mutableStateOf<String?>(null) }
 
-    val secici = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+    val secici = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         isleniyor = true
         kapsam.launch {
@@ -273,7 +289,7 @@ fun PaylasEkrani(sonuc: Sonuc, ad: String, kapat: () -> Unit) {
         val f = foto
         if (f == null) {
             BirincilButon(if (isleniyor) "Renk bulunuyor…" else "📷  Fotoğraf seç") {
-                if (!isleniyor) secici.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                if (!isleniyor) secici.launch("image/*")
             }
         } else {
             Image(f.asImageBitmap(), contentDescription = "Kombin", contentScale = ContentScale.Crop,
@@ -325,6 +341,8 @@ fun PaylasimDetayi(p: Paylasim, benimSonuc: Sonuc?, ad: String, geri: () -> Unit
         }
         Spacer(Modifier.height(10.dp))
         UyumSatiri(p, benimSonuc)
+        Spacer(Modifier.height(8.dp))
+        BegeniButonu(p)
         if (benim) {
             Spacer(Modifier.height(8.dp))
             Text("Paylaşımı sil", fontSize = 13.sp, color = HataKirmizi,
@@ -360,4 +378,18 @@ fun PaylasimDetayi(p: Paylasim, benimSonuc: Sonuc?, ad: String, geri: () -> Unit
             kapsam.launch { hata = ToplulukDeposu.yorumYap(p, ad.ifBlank { "Kullanıcı" }, gonderilecek) }
         }
     }
+}
+
+/** Kalp butonu: dokununca beğenir ya da beğeniyi geri alır; sayı herkeste canlı güncellenir. */
+@Composable
+fun BegeniButonu(p: Paylasim) {
+    val kapsam = rememberCoroutineScope()
+    Text(
+        (if (p.benBegendim) "♥" else "♡") + "  ${p.begenenler.size}",
+        fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+        color = if (p.benBegendim) HataKirmizi else Gri,
+        modifier = Modifier.clip(RoundedCornerShape(10.dp))
+            .clickable { kapsam.launch { ToplulukDeposu.begen(p) } }
+            .padding(horizontal = 4.dp, vertical = 2.dp)
+    )
 }
